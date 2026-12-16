@@ -1,0 +1,17 @@
+
+# Environment files and passwords
+.env
+project.env
+*.env
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+.venv/
+
+# VS Code
+.vscode/
+
