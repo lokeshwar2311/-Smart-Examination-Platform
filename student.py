@@ -22,8 +22,13 @@ def submit_exam(attempt_id, questions, exam_id):
             """
             INSERT INTO answers
             (attempt_id, question_id, selected_answer,
-             is_correct, marks_obtained)
+            is_correct, marks_obtained)
             VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (attempt_id, question_id)
+            DO UPDATE SET
+            selected_answer = EXCLUDED.selected_answer,
+            is_correct = EXCLUDED.is_correct,
+            marks_obtained = EXCLUDED.marks_obtained;
             """,
             (
                 attempt_id,
