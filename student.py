@@ -2,7 +2,6 @@
 import streamlit as st
 from datetime import datetime, timedelta
 
-from streamlit_autorefresh import st_autorefresh
 from database import fetch_all, execute_query
 
 
@@ -24,11 +23,10 @@ def submit_exam(attempt_id, questions, exam_id):
             (attempt_id, question_id, selected_answer,
             is_correct, marks_obtained)
             VALUES (%s, %s, %s, %s, %s)
-            ON CONFLICT (attempt_id, question_id)
-            DO UPDATE SET
-            selected_answer = EXCLUDED.selected_answer,
-            is_correct = EXCLUDED.is_correct,
-            marks_obtained = EXCLUDED.marks_obtained;
+            ON DUPLICATE KEY UPDATE
+            selected_answer = VALUES(selected_answer),
+            is_correct = VALUES(is_correct),
+            marks_obtained = VALUES(marks_obtained);
             """,
             (
                 attempt_id,
@@ -163,10 +161,7 @@ def show_student_dashboard(user):
             st.rerun()
 
         else:
-            st_autorefresh(
-                interval=1000,
-                key=f"timer_{attempt_id}"
-            )
+            
 
             minutes, seconds = divmod(remaining, 60)
 
