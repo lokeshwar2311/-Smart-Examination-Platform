@@ -1,62 +1,80 @@
 
 import os
+import tempfile
 from pathlib import Path
 
-import psycopg
-from psycopg.rows import dict_row
+import mysql.connector
+import streamlit as st
 from dotenv import load_dotenv
 
-# Find project folder
 BASE_DIR = Path(__file__).resolve().parent
-
-# Load local environment variables
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / "project.env")
 
 
-# Get Supabase connection settings
 def get_connection():
     try:
-        # Streamlit Cloud Secrets
+        config = {
+            "host": os.getenv("DB_HOST"),
+            "port": int(os.getenv("DB_PORT", "4000")),
+            "user": os.getenv("DB_USER"),
+            "password": os.getenv("DB_PASSWORD"),
+            "database": os.getenv("DB_NAME", "smart_exam_db"),
+            "connection_timeout": 15,
+        }
+
+        # Read Streamlit Cloud secrets if available
         try:
-            import streamlit as st
-            database_url = st.secrets.get("DATABASE_URL", "")
+            secrets = st.secrets
+
+            for key in [
+                "DB_HOST",
+                "DB_PORT",
+                "DB_USER",
+                "DB_PASSWORD",
+                "DB_NAME",
+            ]:
+                if key in secrets:
+                    config[key.lower()] = secrets[key]
+
+            ca_cert = secrets.get("DB_SSL_CA_CERT", None)
+
         except Exception:
-            database_url = ""
+            ca_cert = None
 
-        # Local environment fallback
-        if not database_url:
-            database_url = os.getenv("DATABASE_URL", "")
-
-        if database_url:
-            connection = psycopg.connect(
-                database_url,
-                row_factory=dict_row,
-                sslmode="require",
-                connect_timeout=10
+        # Cloud CA certificate
+        if ca_cert:
+            ca_file = tempfile.NamedTemporaryFile(
+                mode="w",
+                suffix=".pem",
+                delete=False
             )
+
+            ca_file.write(ca_cert)
+            ca_file.close()
+
+            config["ssl_ca"] = ca_file.name
+            config["ssl_verify_cert"] = True
+            config["ssl_verify_identity"] = True
+
+        # Local CA certificate
         else:
-            connection = psycopg.connect(
-                host=os.getenv("DB_HOST"),
-                port=os.getenv("DB_PORT", "5432"),
-                user=os.getenv("DB_USER"),
-                password=os.getenv("DB_PASSWORD"),
-                dbname=os.getenv("DB_NAME", "postgres"),
-                sslmode="require",
-                connect_timeout=10,
-                row_factory=dict_row
-            )
+            ca_path = os.getenv("DB_SSL_CA")
 
-        return connection
+            if ca_path:
+                config["ssl_ca"] = str(BASE_DIR / ca_path)
+                config["ssl_verify_cert"] = True
+                config["ssl_verify_identity"] = True
+
+        return mysql.connector.connect(**config)
 
     except Exception as error:
         print("Database connection error:", error)
         raise
 
 
-# Fetch multiple records
 def fetch_all(sql, params=()):
     connection = get_connection()
-    cursor = connection.cursor()
+    cursor = connection.cursor(dictionary=True)
 
     try:
         cursor.execute(sql, params)
@@ -67,22 +85,13 @@ def fetch_all(sql, params=()):
         connection.close()
 
 
-# Execute INSERT, UPDATE and DELETE queries
 def execute_query(sql, params=()):
     connection = get_connection()
     cursor = connection.cursor()
 
     try:
         cursor.execute(sql, params)
-
-        inserted_id = None
-
-        # PostgreSQL equivalent of MySQL lastrowid
-        if sql.strip().upper().startswith("INSERT"):
-            cursor.execute("SELECT LASTVAL()")
-            result = cursor.fetchone()
-            inserted_id = result["lastval"]
-
+        inserted_id = cursor.lastrowid
         connection.commit()
         return inserted_id
 
@@ -95,22 +104,19 @@ def execute_query(sql, params=()):
         connection.close()
 
 
-# Test database connection
 if __name__ == "__main__":
     try:
         connection = get_connection()
-
-        print("\nSupabase PostgreSQL Connected Successfully!")
+        print("TiDB MySQL Connected Successfully!")
 
         cursor = connection.cursor()
-        cursor.execute("SELECT current_database()")
-
-        result = cursor.fetchone()
-        print("Connected Database:", result["current_database"])
+        cursor.execute("SELECT DATABASE()")
+        print("Connected Database:", cursor.fetchone())
 
         cursor.close()
         connection.close()
 
     except Exception as error:
-        print("\nConnection Failed!")
+        print("Connection Failed!")
         print(error)
+
