@@ -25,16 +25,19 @@ def get_connection():
         # Read Streamlit Cloud secrets if available
         try:
             secrets = st.secrets
-
-            for key in [
-                "DB_HOST",
-                "DB_PORT",
-                "DB_USER",
-                "DB_PASSWORD",
-                "DB_NAME",
-            ]:
-                if key in secrets:
-                    config[key.lower()] = secrets[key]
+            
+            secret_mapping = {
+    "DB_HOST": "host",
+    "DB_PORT": "port",
+    "DB_USER": "user",
+    "DB_PASSWORD": "password",
+    "DB_NAME": "database",
+            }
+            for secret_key, config_key in secret_mapping.items():
+                 if secret_key in secrets:
+                      config[config_key] = secrets[secret_key]
+                      if "DB_PORT" in secrets:
+                          config["port"] = int(secrets["DB_PORT"])
 
             ca_cert = secrets.get("DB_SSL_CA_CERT", None)
 
